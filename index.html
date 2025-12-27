@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Friday OS | Siddharth Choursiya</title>
+    <style>
+        :root { --jarvis-cyan: #00d4ff; --panel-bg: rgba(10, 25, 41, 0.85); --glow: 0 0 20px rgba(0, 212, 255, 0.6); }
+        body {
+            margin: 0; background: #000; color: var(--jarvis-cyan); font-family: 'Segoe UI', sans-serif;
+            height: 100vh; overflow: hidden; display: flex; flex-direction: column;
+            background-image: radial-gradient(circle, #0a1929 0%, #000 100%);
+        }
+
+        /* HUD STYLING */
+        #main-hud { padding: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; height: 100vh; box-sizing: border-box; }
+        .glass-panel { 
+            background: var(--panel-bg); border: 1px solid var(--jarvis-cyan); 
+            border-radius: 15px; padding: 25px; box-shadow: var(--glow); 
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+
+        /* CIRCULAR SCANNER */
+        .scanner {
+            width: 200px; height: 200px; border-radius: 50%; border: 2px dashed var(--jarvis-cyan);
+            position: relative; display: flex; align-items: center; justify-content: center;
+            animation: spin 15s linear infinite;
+        }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        video { width: 170px; height: 170px; border-radius: 50%; object-fit: cover; position: absolute; animation: none; transform: rotate(0deg); }
+
+        /* BUTTONS */
+        .stark-btn {
+            background: transparent; border: 1px solid var(--jarvis-cyan); color: var(--jarvis-cyan);
+            padding: 15px 30px; cursor: pointer; font-weight: bold; text-transform: uppercase;
+            width: 100%; margin-top: 15px; transition: 0.3s;
+        }
+        .stark-btn:hover { background: var(--jarvis-cyan); color: #000; box-shadow: var(--glow); }
+
+        #ai-response { font-size: 1.2em; color: white; text-align: center; margin: 20px 0; min-height: 40px; }
+        #debug-log { font-family: monospace; font-size: 11px; color: #555; width: 100%; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div id="main-hud">
+    <div class="glass-panel">
+        <h2 style="letter-spacing: 3px;">VISION TERMINAL</h2>
+        <div class="scanner">
+            <video id="webcam" autoplay playsinline></video>
+        </div>
+        <button class="stark-btn" onclick="scanShirt()">Identify Shirt Color</button>
+    </div>
+
+    <div class="glass-panel">
+        <h1 style="letter-spacing: 5px; margin-bottom: 0;">FRIDAY OS</h1>
+        <p style="margin-top: 0; color: #555;">STARK INDUSTRIES PROTOCOL</p>
+        
+        <div id="ai-response">AWAITING VOICE COMMAND...</div>
+        
+        <button class="stark-btn" onclick="listen()" style="border-width: 2px;">VOICE COMMAND (LISTEN)</button>
+        
+        <div id="debug-log">> SYSTEM: ONLINE<br>> LINK: HTTPS SECURE</div>
+    </div>
+</div>
+
+<canvas id="snapshot" style="display:none;"></canvas>
+
+<script>
+    // YOUR PERSONAL KEYS
+    const API_KEY = "AIzaSyAe_-VF8eIUjdNWMr8vDl_Sx0iDSthj7II";
+    const USER_NAME = "Siddharth";
+
+    // START SYSTEMS
+    window.onload = () => {
+        navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+            .then(stream => { document.getElementById('webcam').srcObject = stream; })
+            .catch(err => { console.error("Hardware Error:", err); });
+    };
+
+    function speak(text) {
+        const utterance = new SpeechSynthesisUtterance(text);
+        window.speechSynthesis.speak(utterance);
+    }
+
+    async function askGemini(prompt) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${API_KEY}`;
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: `You are Friday, Siddharth's AI. Respond briefly in English, Hindi, Bhojpuri, or Maithili. User said: ${prompt}` }] }]
+                })
+            });
+            const data = await response.json();
+            return data.candidates[0].content.parts[0].text;
+        } catch (error) {
+            return "Brain Link Disrupted. Check if the API key is active.";
+        }
+    }
+
+    function listen() {
+        const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+        recognition.lang = 'en-IN';
+        document.getElementById('ai-response').innerText = "LISTENING...";
+        
+        recognition.onresult = async (event) => {
+            const text = event.results[0][0].transcript;
+            document.getElementById('ai-response').innerText = "Processing...";
+            const response = await askGemini(text);
+            document.getElementById('ai-response').innerText = response;
+            speak(response);
+        };
+        recognition.start();
+    }
+
+    async function scanShirt() {
+        speak("Scanning your environment, Siddharth.");
+        const video = document.getElementById('webcam');
+        const canvas = document.getElementById('snapshot');
+        canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+        canvas.getContext('2d').drawImage(video, 0, 0);
+        const base64Image = canvas.toDataURL('image/jpeg').split(',')[1];
+
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${API_KEY}`;
+        try {
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{
+                        parts: [
+                            { text: "What color is the shirt the person is wearing? Answer in 2 words." },
+                            { inline_data: { mime_type: "image/jpeg", data: base64Image } }
+                        ]
+                    }]
+                })
+            });
+            const data = await res.json();
+            const color = data.candidates[0].content.parts[0].text;
+            document.getElementById('ai-response').innerText = "Color Detected: " + color;
+            speak("Siddharth, your shirt color is " + color);
+        } catch (e) { speak("Vision error."); }
+    }
+</script>
+</body>
+</html>
